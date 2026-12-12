@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>LightDetect Go — Edge AI Monitor</title>
+  <link rel="stylesheet" href="/css/app.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">LD</div>
+        <span class="brand-title">LightDetect Go</span>
+      </div>
+
+      <div class="pill-group">
+        <span id="pill-model" class="pill pill-online">ONNX • yolo26n</span>
+        <span id="pill-ws" class="pill pill-warn">WS: Menghubungkan</span>
+        <span id="pill-ram" class="pill pill-brand mono">RAM: 0/2048 MB</span>
+        <span id="pill-cpu" class="pill mono">CPU: 0.0%</span>
+        <span id="pill-temp" class="pill mono">SoC: --°C</span>
+        <button id="btn-open-settings" type="button" class="btn">Pengaturan</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="dashboard">
+    <h1 class="kpi-label">Ringkasan Telemetri STB S905X</h1>
+
+    <section class="kpi-grid" aria-label="Metrik Inferensi Utama">
+      <article class="card">
+        <p class="kpi-label">Latensi Rata2</p>
+        <p id="kpi-latency" class="kpi-value mono">0.0 ms</p>
+        <p class="kpi-meta">Target S905X &lt; 80 ms</p>
+      </article>
+      <article class="card">
+        <p class="kpi-label">Total Deteksi</p>
+        <p id="kpi-detections" class="kpi-value mono">0 objek</p>
+        <p class="kpi-meta">Agregasi RAM → SQLite WAL</p>
+      </article>
+      <article class="card">
+        <p class="kpi-label">Stream Aktif</p>
+        <p id="kpi-streams" class="kpi-value mono">0 stream NVR</p>
+        <p class="kpi-meta">Rotasi tile independen</p>
+      </article>
+      <article class="card">
+        <p class="kpi-label">Model Terpasang</p>
+        <p id="kpi-model" class="kpi-value mono">yolo26n</p>
+        <p id="kpi-model-path" class="kpi-meta">models/</p>
+      </article>
+    </section>
+
+    <section class="workspace-grid" aria-label="Pemantauan dan Uji Deteksi">
+      <article class="card">
+        <div class="card-head">
+          <h2 class="card-title">Live Monitor Stream (lightNVR Feed)</h2>
+          <div class="head-controls">
+            <label for="live-stream-select" class="visually-hidden">Pilih stream kamera</label>
+            <select id="live-stream-select" class="input input-compact">
+              <option value="all">Stream: Terbaru</option>
+            </select>
+            <span id="live-tile-pill" class="pill mono">Full</span>
+          </div>
+        </div>
+        <div class="stage">
+          <p id="live-placeholder" class="stage-placeholder">
+            Menunggu frame dari <code>POST /api/v1/detect</code> via WebSocket <code>/ws</code>.
+          </p>
+          <canvas id="live-canvas" class="hidden" aria-label="Pratinjau frame deteksi lightNVR"></canvas>
+        </div>
+      </article>
+
+      <article class="card">
+        <div class="card-head">
+          <h2 class="card-title">Interactive Tiled Detect Sandbox</h2>
+          <span id="sandbox-status" class="pill">Zero-Disk RAM</span>
+        </div>
+
+        <div id="sandbox-dropzone" class="dropzone">
+          <div class="field">
+            <label for="sb-file">Pilih atau seret gambar CCTV (JPEG/PNG)</label>
+            <input id="sb-file" type="file" accept="image/jpeg,image/png">
+          </div>
+          <button id="sb-run" type="button" class="btn btn-primary">Uji Deteksi</button>
+        </div>
+
+        <div class="controls-row">
+          <div class="field">
+            <label for="sb-tiles">Tiles (1–32)</label>
+            <input id="sb-tiles" class="input mono" type="number" min="1" max="32" value="4">
+          </div>
+          <div class="field">
+            <label for="sb-minpx">Min Object (px)</label>
+            <input id="sb-minpx" class="input mono" type="number" min="1" value="60">
+          </div>
+          <div class="field">
+            <label for="sb-conf">Confidence: <span id="sb-conf-val" class="mono">0.35</span></label>
+            <input id="sb-conf" class="range-input" type="range" min="0.05" max="0.95" step="0.05" value="0.35">
+          </div>
+        </div>
+
+        <div class="stage">
+          <p id="sandbox-placeholder" class="stage-placeholder">
+            Unggah gambar untuk menguji deteksi dan membandingkan model <code>yolo26n</code> vs <code>yolov8n</code>.
+          </p>
+          <canvas id="sandbox-canvas" class="hidden" aria-label="Hasil uji deteksi sandbox"></canvas>
+        </div>
+      </article>
+    </section>
+
+    <section class="card" aria-labelledby="log-title">
+      <div class="card-head">
+        <h2 id="log-title" class="card-title">Log Deteksi API Terbaru (<code>POST /api/v1/detect</code>)</h2>
+        <div class="head-controls">
+          <label for="log-stream-filter" class="visually-hidden">Filter log berdasarkan stream</label>
+          <select id="log-stream-filter" class="input input-compact">
+            <option value="all">Semua Stream</option>
+          </select>
+        </div>
+      </div>
+
+      <div tabindex="0" role="region" aria-labelledby="log-title" class="table-wrapper">
+        <table class="log-table">
+          <thead>
+            <tr>
+              <th scope="col">Waktu</th>
+              <th scope="col">Stream</th>
+              <th scope="col">Deteksi</th>
+              <th scope="col">Tile</th>
+              <th scope="col">Latensi</th>
+              <th scope="col">Model</th>
+            </tr>
+          </thead>
+          <tbody id="log-tbody">
+            <tr>
+              <td colspan="6">Belum ada request deteksi masuk pada sesi ini.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="settings-dialog" class="drawer" closedby="any" aria-labelledby="settings-title">
+    <div class="drawer-head">
+      <h1 id="settings-title" class="drawer-title">Pengaturan Zero-Config</h1>
+      <form method="dialog">
+        <button type="submit" class="btn" aria-label="Tutup pengaturan">Tutup</button>
+      </form>
+    </div>
+
+    <form id="settings-form" class="drawer-body">
+      <div class="field">
+        <label for="cfg-model">Model Aktif (Hot-Swap)</label>
+        <select id="cfg-model" class="input">
+          <option value="yolo26n">yolo26n (NMS-Free Default)</option>
+          <option value="yolov8n">yolov8n (Pure Go NMS)</option>
+        </select>
+      </div>
+
+      <div class="field">
+        <label for="cfg-conf">Default Confidence Threshold</label>
+        <input id="cfg-conf" class="input mono" type="number" min="0.05" max="0.95" step="0.01" value="0.35" autofocus>
+      </div>
+
+      <div class="field">
+        <label for="cfg-classes">Default Filter Classes (pisahkan koma)</label>
+        <input id="cfg-classes" class="input" type="text" placeholder="person,car,motorcycle">
+      </div>
+
+      <div class="controls-row">
+        <div class="field">
+          <label for="cfg-tiles">Default Tiles</label>
+          <input id="cfg-tiles" class="input mono" type="number" min="1" max="32" value="1">
+        </div>
+        <div class="field">
+          <label for="cfg-min-px">Min Object (px)</label>
+          <input id="cfg-min-px" class="input mono" type="number" min="1" value="60">
+        </div>
+      </div>
+
+      <p id="settings-status" class="kpi-meta" aria-live="polite"></p>
+    </form>
+
+    <div class="drawer-foot">
+      <form method="dialog">
+        <button type="submit" class="btn">Batal</button>
+      </form>
+      <button type="submit" form="settings-form" class="btn btn-primary">Simpan &amp; Terapkan</button>
+    </div>
+  </dialog>
+
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,21 @@
+[Unit]
+Description=Light Object Detect Go Inference API (lightNVR Sidecar)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/light-object-detect-go
+ExecStart=/opt/light-object-detect-go/light-object-detect-go -addr :8000 -db /opt/light-object-detect-go/data/lightdetect.db -models /opt/light-object-detect-go/models
+Environment=LD_LIBRARY_PATH=/usr/local/lib
+Restart=always
+RestartSec=3
+StandardOutput=journal
+StandardError=journal
+MemoryMax=300M
+MemoryHigh=220M
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target
+
