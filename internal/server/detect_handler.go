@@ -16,6 +16,7 @@ import (
 	_ "image/png"
 	"io"
 	"log/slog"
+	"math"
 	"mime/multipart"
 	"net/http"
 	"strconv"
@@ -54,8 +55,10 @@ type TileInfo struct {
 type DetectResponse struct {
 	Success         bool                  `json:"success"`
 	Backend         string                `json:"backend"`
+	Filename        string                `json:"filename"`
 	Model           string                `json:"model"`
 	Stream          string                `json:"stream"`
+	ProcessTimeMs   int                   `json:"process_time_ms"`
 	InferenceTimeMs float64               `json:"inference_time_ms"`
 	ImageWidth      int                   `json:"image_width"`
 	ImageHeight     int                   `json:"image_height"`
@@ -98,7 +101,7 @@ func (h *DetectHandler) HandleDetect(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	imgBytes, formVals, err := readMultipartInMemory(mr)
+	imgBytes, filename, formVals, err := readMultipartInMemory(mr)
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]any{
 			"success": false,
@@ -161,9 +164,7 @@ func (h *DetectHandler) HandleDetect(w http.ResponseWriter, r *http.Request) {
 	}
 
 	detections = filterByClasses(detections, params.filterClasses)
-	if detections == nil {
-		detections = []inference.Detection{}
-	}
+	detections = normalizeDetections(detections)
 
 	elapsedMs := round1(float64(time.Since(start).Microseconds()) / 1000.0)
 	modelName := meta.Family
@@ -188,8 +189,10 @@ func (h *DetectHandler) HandleDetect(w http.ResponseWriter, r *http.Request) {
 	resp := DetectResponse{
 		Success:         true,
 		Backend:         "onnx",
+		Filename:        filename,
 		Model:           modelName,
 		Stream:          params.stream,
+		ProcessTimeMs:   int(math.Round(elapsedMs)),
 		InferenceTimeMs: elapsedMs,
 		ImageWidth:      bounds.Dx(),
 		ImageHeight:     bounds.Dy(),
@@ -376,9 +379,10 @@ func resolveDetectParams(r *http.Request, formVals map[string]string, def store.
 	return p
 }
 
-func readMultipartInMemory(mr *multipart.Reader) ([]byte, map[string]string, error) {
+func readMultipartInMemory(mr *multipart.Reader) ([]byte, string, map[string]string, error) {
 	formVals := make(map[string]string)
 	var fileBytes []byte
+	filename := "frame.jpg"
 
 	for {
 		part, err := mr.NextPart()
@@ -386,15 +390,18 @@ func readMultipartInMemory(mr *multipart.Reader) ([]byte, map[string]string, err
 			break
 		}
 		if err != nil {
-			return nil, nil, errors.New("malformed multipart payload")
+			return nil, "", nil, errors.New("malformed multipart payload")
 		}
 
 		name := part.FormName()
 		if name == "file" {
+			if fn := strings.TrimSpace(part.FileName()); fn != "" {
+				filename = fn
+			}
 			data, readErr := io.ReadAll(io.LimitReader(part, maxDetectUploadBytes))
 			_ = part.Close()
 			if readErr != nil {
-				return nil, nil, errors.New("failed reading uploaded image")
+				return nil, "", nil, errors.New("failed reading uploaded image")
 			}
 			fileBytes = data
 			continue
@@ -408,7 +415,32 @@ func readMultipartInMemory(mr *multipart.Reader) ([]byte, map[string]string, err
 		}
 	}
 
-	return fileBytes, formVals, nil
+	return fileBytes, filename, formVals, nil
+}
+
+func normalizeDetections(dets []inference.Detection) []inference.Detection {
+	if len(dets) == 0 {
+		return []inference.Detection{}
+	}
+	out := make([]inference.Detection, len(dets))
+	for i, d := range dets {
+		if d.Label == "" {
+			d.Label = d.ClassName
+		}
+		if d.ClassName == "" {
+			d.ClassName = d.Label
+		}
+		if d.BoundingBox == (inference.BoundingBox{}) && d.BBoxNorm != ([4]float64{}) {
+			d.BoundingBox = inference.BoundingBox{
+				XMin: d.BBoxNorm[0],
+				YMin: d.BBoxNorm[1],
+				XMax: d.BBoxNorm[2],
+				YMax: d.BBoxNorm[3],
+			}
+		}
+		out[i] = d
+	}
+	return out
 }
 
 func filterByClasses(dets []inference.Detection, allowed map[string]struct{}) []inference.Detection {

@@ -112,8 +112,10 @@ curl -X POST "http://127.0.0.1:8000/api/v1/detect?stream=driveway&filter_classes
 {
   "success": true,
   "backend": "onnx",
+  "filename": "frame.jpg",
   "model": "yolo26n",
   "stream": "driveway",
+  "process_time_ms": 52,
   "inference_time_ms": 52.4,
   "image_width": 1920,
   "image_height": 1080,
@@ -129,9 +131,16 @@ curl -X POST "http://127.0.0.1:8000/api/v1/detect?stream=driveway&filter_classes
   },
   "detections": [
     {
+      "label": "person",
+      "confidence": 0.884,
+      "bounding_box": {
+        "x_min": 0.2145,
+        "y_min": 0.1833,
+        "x_max": 0.276,
+        "y_max": 0.4583
+      },
       "class_id": 0,
       "class_name": "person",
-      "confidence": 0.884,
       "bbox": [412, 198, 530, 495],
       "bbox_norm": [0.2145, 0.1833, 0.276, 0.4583]
     }

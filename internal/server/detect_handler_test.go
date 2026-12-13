@@ -150,7 +150,7 @@ func TestHandleDetectLightNVRContractAndUnknownParams(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
 		t.Fatalf("unmarshal response: %v", err)
 	}
-	if !resp.Success || resp.Backend != "onnx" || resp.Model != "yolo26n" || resp.Stream != "driveway" {
+	if !resp.Success || resp.Backend != "onnx" || resp.Filename != "frame.jpg" || resp.Model != "yolo26n" || resp.Stream != "driveway" {
 		t.Fatalf("unexpected response header fields: %+v", resp)
 	}
 	if !resp.TileInfo.Enabled || resp.TileInfo.TotalTiles <= 1 {
@@ -160,8 +160,11 @@ func TestHandleDetectLightNVRContractAndUnknownParams(t *testing.T) {
 		t.Fatalf("expected at least 1 filtered person detection")
 	}
 	for _, d := range resp.Detections {
-		if d.ClassName != "person" {
-			t.Fatalf("filter_classes=person leaked %q", d.ClassName)
+		if d.Label != "person" || d.ClassName != "person" {
+			t.Fatalf("filter_classes=person leaked label=%q class_name=%q", d.Label, d.ClassName)
+		}
+		if d.BoundingBox.XMax <= d.BoundingBox.XMin || d.BoundingBox.YMax <= d.BoundingBox.YMin {
+			t.Fatalf("expected valid normalized bounding_box for lightNVR, got %+v", d.BoundingBox)
 		}
 		if d.BBox[2] <= d.BBox[0] || d.BBox[3] <= d.BBox[1] {
 			t.Fatalf("expected valid pixel bbox, got %+v", d.BBox)

@@ -25,8 +25,8 @@ if not exist dist mkdir dist
 echo [1/2] Running go vet ./... on host...
 go vet ./... || goto :fail
 
-echo [2/2] Cross-building linux/arm64 binary via Docker (native amd64 + gcc-aarch64-linux-gnu, CGO_ENABLED=1)...
-"%DOCKER_BIN%" run --rm --platform linux/amd64 -v "%cd%":/app -w /app golang:bookworm bash -c "apt-get update && apt-get install -y --no-install-recommends gcc-aarch64-linux-gnu libc6-dev-arm64-cross && CC=aarch64-linux-gnu-gcc CGO_ENABLED=1 GOOS=linux GOARCH=arm64 go build -ldflags=\"-s -w\" -o dist/light-object-detect-go ./cmd/server" || goto :fail
+echo [2/2] Cross-building linux/arm64 binary via Docker (glibc 2.31 compatible, CGO_ENABLED=1)...
+"%DOCKER_BIN%" run --rm --platform linux/amd64 -v "%cd%":/app -w /app golang:bookworm bash /app/deploy/docker-cross-arm64.sh || goto :fail
 
 echo Build succeeded: dist\light-object-detect-go
 popd

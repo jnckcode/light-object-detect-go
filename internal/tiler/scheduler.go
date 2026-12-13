@@ -190,7 +190,20 @@ func RemapBoxes(dets []inference.Detection, tile Tile, frameW, frameH int) []Til
 		}
 
 		mapped := det
-		mapped.BBoxNorm = [4]float64{round4(fx1), round4(fy1), round4(fx2), round4(fy2)}
+		rn := [4]float64{round4(fx1), round4(fy1), round4(fx2), round4(fy2)}
+		if mapped.Label == "" {
+			mapped.Label = mapped.ClassName
+		}
+		if mapped.ClassName == "" {
+			mapped.ClassName = mapped.Label
+		}
+		mapped.BoundingBox = inference.BoundingBox{
+			XMin: rn[0],
+			YMin: rn[1],
+			XMax: rn[2],
+			YMax: rn[3],
+		}
+		mapped.BBoxNorm = rn
 		mapped.BBox = inference.NormToPixel([4]float64{fx1, fy1, fx2, fy2}, frameW, frameH)
 
 		trunc := !tile.FullFrame && isBoxTruncated(local, tile, frameW, frameH, 0.01)

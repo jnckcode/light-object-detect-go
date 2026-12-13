@@ -11,13 +11,23 @@ import (
 	"sort"
 )
 
-// Detection represents one detected object in full-frame pixel and normalized space.
+// BoundingBox matches opensensor/light-object-detect normalized (0-1) schema for lightNVR.
+type BoundingBox struct {
+	XMin float64 `json:"x_min"`
+	YMin float64 `json:"y_min"`
+	XMax float64 `json:"x_max"`
+	YMax float64 `json:"y_max"`
+}
+
+// Detection represents one detected object in both lightNVR and Go/UI coordinate formats.
 type Detection struct {
-	ClassID    int        `json:"class_id"`
-	ClassName  string     `json:"class_name"`
-	Confidence float64    `json:"confidence"`
-	BBox       [4]int     `json:"bbox"`
-	BBoxNorm   [4]float64 `json:"bbox_norm"`
+	Label       string      `json:"label"`
+	Confidence  float64     `json:"confidence"`
+	BoundingBox BoundingBox `json:"bounding_box"`
+	ClassID     int         `json:"class_id"`
+	ClassName   string      `json:"class_name"`
+	BBox        [4]int      `json:"bbox"`
+	BBoxNorm    [4]float64  `json:"bbox_norm"`
 }
 
 // ApplyNMS performs class-aware Non-Maximum Suppression using normalized bounding boxes.
@@ -105,12 +115,21 @@ func makeDetection(x1, y1, x2, y2 float64, padW, padH int, scale float64, origW,
 		return Detection{}, false
 	}
 
+	label := COCOLabel(classID)
+	rn := [4]float64{round4(nx1), round4(ny1), round4(nx2), round4(ny2)}
 	return Detection{
-		ClassID:    classID,
-		ClassName:  COCOLabel(classID),
+		Label:      label,
 		Confidence: round4(conf),
-		BBoxNorm:   [4]float64{round4(nx1), round4(ny1), round4(nx2), round4(ny2)},
-		BBox:       NormToPixel([4]float64{nx1, ny1, nx2, ny2}, origW, origH),
+		BoundingBox: BoundingBox{
+			XMin: rn[0],
+			YMin: rn[1],
+			XMax: rn[2],
+			YMax: rn[3],
+		},
+		ClassID:   classID,
+		ClassName: label,
+		BBoxNorm:  rn,
+		BBox:      NormToPixel([4]float64{nx1, ny1, nx2, ny2}, origW, origH),
 	}, true
 }
 
