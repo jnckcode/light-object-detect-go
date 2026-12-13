@@ -1,27 +1,32 @@
 #!/usr/bin/env bash
-# Container-side cross-compile script producing a linux/arm64 binary compatible with glibc >= 2.31 (Debian Bullseye+).
+# Container-side cross-compile script producing a linux/arm64 binary compatible with Debian Bullseye (glibc 2.31).
 set -euo pipefail
 
-ZIG_VER="0.13.0"
-ZIG_DIR="/opt/zig-linux-x86_64-${ZIG_VER}"
-
-if [ ! -x "${ZIG_DIR}/zig" ]; then
+# Install cross-compiler + Debian Bullseye glibc 2.31 sysroot only if not already baked into the builder image.
+if ! command -v aarch64-linux-gnu-gcc >/dev/null 2>&1 || [ "$(readlink /usr/aarch64-linux-gnu/lib/libc.so.6 || true)" != "libc-2.31.so" ]; then
   apt-get update
-  apt-get install -y --no-install-recommends xz-utils curl ca-certificates
-  mkdir -p /opt
-  curl -fL "https://ziglang.org/download/${ZIG_VER}/zig-linux-x86_64-${ZIG_VER}.tar.xz" -o /tmp/zig.tar.xz
-  tar -xJf /tmp/zig.tar.xz -C /opt
-  rm -f /tmp/zig.tar.xz
+  apt-get install -y --no-install-recommends gcc-aarch64-linux-gnu libc6-dev-arm64-cross
+  echo "deb http://deb.debian.org/debian bullseye main" > /etc/apt/sources.list.d/bullseye.list
+  apt-get update
+  mkdir -p /tmp/bs
+  (
+    cd /tmp/bs
+    apt-get download libc6-arm64-cross/bullseye libc6-dev-arm64-cross/bullseye linux-libc-dev-arm64-cross/bullseye
+    for d in *.deb; do
+      dpkg -x "$d" /
+    done
+  )
+  rm -rf /tmp/bs
 fi
 
 mkdir -p dist
-export CC="${ZIG_DIR}/zig cc -target aarch64-linux-gnu.2.31"
-export CXX="${ZIG_DIR}/zig c++ -target aarch64-linux-gnu.2.31"
+export CC="aarch64-linux-gnu-gcc"
 export CGO_ENABLED=1
 export GOOS=linux
 export GOARCH=arm64
 
-go build -ldflags="-s -w" -o dist/light-object-detect-go ./cmd/server
+go build -trimpath -o dist/light-object-detect-go ./cmd/server
+aarch64-linux-gnu-strip dist/light-object-detect-go
 
 echo "=== Binary Info ==="
 ls -lh dist/light-object-detect-go
