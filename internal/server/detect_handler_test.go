@@ -9,6 +9,7 @@ package server
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"image"
 	"image/jpeg"
@@ -252,5 +253,36 @@ func TestHotSwapViaSettingsAndWebSocketBroadcast(t *testing.T) {
 	}
 	if evt.Type != "detection" || evt.Stream != "frontyard" || evt.PreviewJPEGB64 == "" {
 		t.Fatalf("unexpected ws detection event: type=%s stream=%s previewLen=%d", evt.Type, evt.Stream, len(evt.PreviewJPEGB64))
+	}
+}
+
+func TestEncodePreviewJPEGB64PassthroughAndResize(t *testing.T) {
+	smallBytes := encodeTestJPEG(t, 640, 360)
+	smallImg, format, err := image.Decode(bytes.NewReader(smallBytes))
+	if err != nil {
+		t.Fatal(err)
+	}
+	gotSmall := encodePreviewJPEGB64(smallImg, format, smallBytes)
+	wantSmall := base64.StdEncoding.EncodeToString(smallBytes)
+	if gotSmall != wantSmall {
+		t.Fatalf("expected 640px JPEG preview passthrough without re-encode")
+	}
+
+	largeBytes := encodeTestJPEG(t, 1280, 720)
+	largeImg, format, err := image.Decode(bytes.NewReader(largeBytes))
+	if err != nil {
+		t.Fatal(err)
+	}
+	gotLargeB64 := encodePreviewJPEGB64(largeImg, format, largeBytes)
+	decoded, err := base64.StdEncoding.DecodeString(gotLargeB64)
+	if err != nil {
+		t.Fatalf("decode resized preview: %v", err)
+	}
+	resizedImg, _, err := image.Decode(bytes.NewReader(decoded))
+	if err != nil {
+		t.Fatalf("decode resized jpeg: %v", err)
+	}
+	if resizedImg.Bounds().Dx() != 640 || resizedImg.Bounds().Dy() != 360 {
+		t.Fatalf("expected 640x360 resized preview, got %dx%d", resizedImg.Bounds().Dx(), resizedImg.Bounds().Dy())
 	}
 }

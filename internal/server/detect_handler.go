@@ -126,7 +126,7 @@ func (h *DetectHandler) HandleDetect(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	img, _, err := image.Decode(bytes.NewReader(imgBytes))
+	img, imgFormat, err := image.Decode(bytes.NewReader(imgBytes))
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]any{
 			"success": false,
@@ -201,7 +201,7 @@ func (h *DetectHandler) HandleDetect(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if h.hub != nil && h.hub.HasClients() {
-		preview := encodePreviewJPEGB64(img)
+		preview := encodePreviewJPEGB64(img, imgFormat, imgBytes)
 		h.hub.BroadcastDetection(DetectionEvent{
 			Timestamp:       time.Now().UTC().Format(time.RFC3339),
 			Stream:          params.stream,
@@ -478,21 +478,25 @@ func formatTileLabel(ti TileInfo) string {
 	return fmt.Sprintf("Tile %d/%d", ti.ActiveTileIndex, ti.TotalTiles)
 }
 
-func encodePreviewJPEGB64(src image.Image) string {
+func encodePreviewJPEGB64(src image.Image, imgFormat string, rawBytes []byte) string {
 	bounds := src.Bounds()
 	w, h := bounds.Dx(), bounds.Dy()
 	if w <= 0 || h <= 0 {
 		return ""
 	}
-	target := src
 	const maxPreviewW = 640
+	// Reuse incoming sub-stream JPEG bytes directly when already within preview width.
+	if strings.EqualFold(imgFormat, "jpeg") && w <= maxPreviewW && len(rawBytes) > 0 {
+		return base64.StdEncoding.EncodeToString(rawBytes)
+	}
+	target := src
 	if w > maxPreviewW {
 		nh := h * maxPreviewW / w
 		if nh < 1 {
 			nh = 1
 		}
 		dst := image.NewRGBA(image.Rect(0, 0, maxPreviewW, nh))
-		xdraw.BiLinear.Scale(dst, dst.Bounds(), src, bounds, xdraw.Over, nil)
+		xdraw.ApproxBiLinear.Scale(dst, dst.Bounds(), src, bounds, xdraw.Over, nil)
 		target = dst
 	}
 	var buf bytes.Buffer

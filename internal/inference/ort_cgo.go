@@ -107,32 +107,29 @@ func (s *cgoORTSession) Metadata() ModelMetadata {
 	return s.meta
 }
 
-func (s *cgoORTSession) Run(inputData []float32) ([]float32, []int64, error) {
+func (s *cgoORTSession) Run(inputData []float32, consume func(outData []float32, outShape []int64) error) error {
 	inShape := ort.NewShape(1, 3, int64(s.meta.InputHeight), int64(s.meta.InputWidth))
 	inTensor, err := ort.NewTensor(inShape, inputData)
 	if err != nil {
-		return nil, nil, fmt.Errorf("inference: create input tensor: %w", err)
+		return fmt.Errorf("inference: create input tensor: %w", err)
 	}
 	defer func() { _ = inTensor.Destroy() }()
 
 	outputs := []ort.Value{nil}
 	if err := s.sess.Run([]ort.Value{inTensor}, outputs); err != nil {
-		return nil, nil, fmt.Errorf("inference: run session: %w", err)
+		return fmt.Errorf("inference: run session: %w", err)
 	}
 	if outputs[0] == nil {
-		return nil, nil, fmt.Errorf("inference: nil output tensor")
+		return fmt.Errorf("inference: nil output tensor")
 	}
 	defer func() { _ = outputs[0].Destroy() }()
 
 	outTensor, ok := outputs[0].(*ort.Tensor[float32])
 	if !ok {
-		return nil, nil, fmt.Errorf("inference: unexpected output tensor type %T", outputs[0])
+		return fmt.Errorf("inference: unexpected output tensor type %T", outputs[0])
 	}
 
-	raw := outTensor.GetData()
-	copied := make([]float32, len(raw))
-	copy(copied, raw)
-	return copied, []int64(outTensor.GetShape()), nil
+	return consume(outTensor.GetData(), []int64(outTensor.GetShape()))
 }
 
 func (s *cgoORTSession) Destroy() error {

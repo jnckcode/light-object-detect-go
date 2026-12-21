@@ -36,7 +36,7 @@ type ModelMetadata struct {
 
 type ortRunner interface {
 	Metadata() ModelMetadata
-	Run(inputData []float32) ([]float32, []int64, error)
+	Run(inputData []float32, consume func(outData []float32, outShape []int64) error) error
 	Destroy() error
 }
 
@@ -158,18 +158,22 @@ func (e *Engine) Predict(img image.Image, confThreshold float64) ([]Detection, e
 	defer e.pool.PutImage(rgba)
 
 	dstRect := image.Rect(padW, padH, padW+newW, padH+newH)
-	xdraw.BiLinear.Scale(rgba, dstRect, img, origBounds, xdraw.Over, nil)
+	xdraw.ApproxBiLinear.Scale(rgba, dstRect, img, origBounds, xdraw.Over, nil)
 
 	tensorPtr := e.pool.GetTensor()
 	defer e.pool.PutTensor(tensorPtr)
 	rgbaToNCHW(rgba, *tensorPtr, meta.InputWidth, meta.InputHeight)
 
-	outData, outShape, err := e.runner.Run(*tensorPtr)
+	var detections []Detection
+	err := e.runner.Run(*tensorPtr, func(outData []float32, outShape []int64) error {
+		var decErr error
+		detections, decErr = decodeByShape(outData, outShape, padW, padH, scale, origW, origH, confThreshold, e.iouThreshold)
+		return decErr
+	})
 	if err != nil {
 		return nil, err
 	}
-
-	return decodeByShape(outData, outShape, padW, padH, scale, origW, origH, confThreshold, e.iouThreshold)
+	return detections, nil
 }
 
 // InputDims returns the active model's expected input width and height.

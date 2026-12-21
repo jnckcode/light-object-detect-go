@@ -128,11 +128,11 @@ type fakeRunner struct {
 
 func (f *fakeRunner) Metadata() ModelMetadata { return f.meta }
 
-func (f *fakeRunner) Run(input []float32) ([]float32, []int64, error) {
+func (f *fakeRunner) Run(input []float32, consume func(outData []float32, outShape []int64) error) error {
 	if len(input) != 3*f.meta.InputWidth*f.meta.InputHeight {
-		return nil, nil, os.ErrInvalid
+		return os.ErrInvalid
 	}
-	return f.outData, f.outShape, nil
+	return consume(f.outData, f.outShape)
 }
 
 func (f *fakeRunner) Destroy() error {

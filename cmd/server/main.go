@@ -28,7 +28,7 @@ import (
 	"light-object-detect-go/web"
 )
 
-var appVersion = "0.2.1"
+var appVersion = "0.2.2"
 
 func main() {
 	addr := flag.String("addr", ":8000", "HTTP listen address")
